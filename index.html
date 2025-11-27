@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Test Vocacional — Descubre tu Área</title>
+  <style>
+    :root{--bg:#f6fbff;--card:#ffffff;--accent:#0b63d6;--muted:#6b7280;--success:#0f9d58}
+    *{box-sizing:border-box}
+    body{font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;background:linear-gradient(180deg,var(--bg),#ffffff);margin:0;color:#082033}
+    header{background:var(--accent);color:#fff;padding:26px 18px;text-align:center}
+    header h1{margin:0;font-size:clamp(18px,3.6vw,34px)}
+    .container{max-width:980px;margin:20px auto;padding:16px}
+    .card{background:var(--card);border-radius:12px;box-shadow:0 6px 20px rgba(11,38,64,0.06);padding:18px;margin-bottom:16px}
+    .center{display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .btn{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+    .btn.secondary{background:#fff;color:var(--accent);border:1px solid rgba(11,99,214,0.12)}
+    .muted{color:var(--muted)}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    label{font-weight:600}
+    .question{margin-bottom:12px}
+    .options{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+    .progress{height:10px;background:#e6f0ff;border-radius:999px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:var(--accent);width:0%}
+    .result-header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}
+    .career{padding:12px;border-radius:10px;background:linear-gradient(180deg,#fff,#f8fbff);border:1px solid #e6f4ff}
+    .tag{display:inline-block;padding:6px 10px;border-radius:999px;background:#eef6ff;font-weight:700;color:var(--accent);font-size:13px}
+    footer{font-size:13px;color:var(--muted);text-align:center;margin:16px 0}
+    @media (max-width:520px){header h1{font-size:20px}.row{flex-direction:column}}
+    /* small touches */
+    .small{font-size:13px;color:var(--muted)}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Test Vocacional — ¿Qué profesión te conviene?</h1>
+    <p class="small">Contesta con sinceridad; el test propone áreas y justificación basada en tus respuestas.</p>
+  </header>
+
+  <main class="container">
+    <!-- Pantalla de Inicio -->
+    <section id="startScreen" class="card center" aria-live="polite">
+      <h2>Bienvenid@</h2>
+      <p class="muted">Este cuestionario evaluará tus intereses, habilidades, personalidad y preferencias laborales para sugerirte profesiones y áreas de estudio.</p>
+      <div style="height:12px"></div>
+      <div class="actions">
+        <button class="btn" onclick="startTest()">Iniciar Test</button>
+        <button class="btn secondary" onclick="loadSample()">Cargar ejemplo</button>
+      </div>
+      <div style="margin-top:10px" class="small">El test es orientativo: consulta a un orientador vocacional para decisiones definitivas.</div>
+    </section>
+
+    <!-- Test -->
+    <section id="testScreen" class="card" style="display:none">
+      <div class="result-header">
+        <div>
+          <div class="tag" id="questionIndexTag">Pregunta 1/1</div>
+          <div class="small muted" id="sectionLabel">Intereses personales</div>
+        </div>
+        <div style="width:40%">
+          <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+        </div>
+      </div>
+
+      <form id="questionForm" onsubmit="event.preventDefault(); nextQuestion();">
+        <div id="questionContainer" style="margin-top:12px"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;justify-content:space-between;align-items:center">
+          <button type="button" class="btn secondary" onclick="prevQuestion()">Atrás</button>
+          <div class="small muted">Selecciona la opción que más se ajuste a ti.</div>
+          <button type="submit" class="btn" id="nextBtn">Siguiente</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Resultados -->
+    <section id="resultScreen" class="card" style="display:none">
+      <div class="result-header">
+        <div>
+          <h2 id="resultTitle">Tus áreas recomendadas</h2>
+          <div class="small muted" id="resultSubtitle">Basado en tus respuestas</div>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="downloadResult()">Descargar JSON</button>
+          <button class="btn secondary" onclick="resetTest()">Reiniciar Test</button>
+        </div>
+      </div>
+
+      <div id="topCareers" class="grid" style="margin-top:12px"></div>
+
+      <div id="justification" style="margin-top:12px" class="card small muted"></div>
+
+      <div id="recommendations" style="margin-top:12px"></div>
+    </section>
+
+    <footer class="small muted">Publica en GitHub Pages: sube este archivo a un repo y activa Pages en la rama principal.</footer>
+  </main>
+
+  <script>
+    // --- Preguntas y mapeo de puntuaciones ---
+    // Cada opción añade puntos a áreas (keys) — el algoritmo suma y sugiere las 3 mejores.
+    const QUESTIONS = [
+      {section:'Intereses personales', q:'¿Qué actividad disfrutas más en tu tiempo libre?', options:[
+        {t:'arts',text:'Dibujar, crear música o escribir'},
+        {t:'social',text:'Ayudar o enseñar a otras personas'},
+        {t:'tech',text:'Resolver problemas con tecnología / programar'},
+        {t:'business',text:'Organizar proyectos o emprender'},
+        {t:'health',text:'Investigar sobre salud y bienestar'}
+      ]},
+
+      {section:'Habilidades cognitivas y prácticas', q:'¿Cuál describe mejor tus habilidades?', options:[
+        {t:'logic',text:'Razonamiento lógico y resolución de problemas'},
+        {t:'manual',text:'Habilidad manual y práctica técnica'},
+        {t:'verbal',text:'Comunicación y expresión verbal/escrita'},
+        {t:'numeric',text:'Trabajo con números y análisis de datos'},
+        {t:'creative',text:'Pensamiento creativo e innovación'}
+      ]},
+
+      {section:'Afinidades académicas', q:'¿Qué materias te atraen más en la escuela?', options:[
+        {t:'science',text:'Ciencias (Biología, Química, Física)'},
+        {t:'math',text:'Matemáticas y estadística'},
+        {t:'humanities',text:'Historia, filosofía, literatura'},
+        {t:'arts',text:'Arte y diseño'},
+        {t:'computing',text:'Informática y tecnología'}
+      ]},
+
+      {section:'Rasgos de personalidad', q:'¿Cómo prefieres trabajar?', options:[
+        {t:'team',text:'En equipo, colaborando estrechamente'},
+        {t:'independent',text:'De forma independiente, con autonomía'},
+        {t:'leader',text:'Liderando equipos y tomando decisiones'},
+        {t:'structured',text:'Con rutinas y procesos establecidos'},
+        {t:'dynamic',text:'En entornos cambiantes y creativos'}
+      ]},
+
+      {section:'Preferencias laborales', q:'¿Qué valoras más en un trabajo?', options:[
+        {t:'impact',text:'Impacto social y ayudar a otros'},
+        {t:'stability',text:'Estabilidad y buen salario'},
+        {t:'flexibility',text:'Flexibilidad y balance vida-trabajo'},
+        {t:'challenge',text:'Retos y aprendizaje constante'},
+        {t:'creativity',text:'Espacio para expresar creatividad'}
+      ]}
+    ];
+
+    // Mapear tags a profesiones y descripciones
+    const CAREERS = {
+      engineering: {name:'Ingeniería (Ingeniero)', desc:'Diseño, construcción y optimización de sistemas; aplica matemáticas y ciencia.', studies:['Ingeniería Industrial','Ingeniería Mecánica','Ingeniería Civil','Ingeniería en Sistemas']},
+      medicine: {name:'Medicina y Salud', desc:'Cuidado de la salud humana; trabajo clínico, investigación y prevención.', studies:['Medicina','Enfermería','Nutrición','Fisioterapia']},
+      arts: {name:'Artes y Diseño', desc:'Creación visual, sonora o textual; roles creativos y de producción.', studies:['Diseño Gráfico','Artes Visuales','Comunicación','Diseño UX/UI']},
+      it: {name:'Tecnologías de la Información', desc:'Desarrollo y mantenimiento de software, sistemas y redes.', studies:['Ingeniería en Software','Ciencias de la Computación','Sistemas','Ciberseguridad']},
+      business: {name:'Negocios y Administración', desc:'Gestión de empresas, finanzas, marketing y emprendimiento.', studies:['Administración','Economía','Marketing','Contaduría']},
+      education: {name:'Educación', desc:'Formación y enseñanza en distintos niveles; orientación educativa.', studies:['Licenciatura en Educación','Pedagogía','Psicopedagogía']},
+      psychology: {name:'Psicología', desc:'Estudio del comportamiento humano, asesoría y terapia.', studies:['Psicología','Recursos Humanos','Psicopedagogía']},
+      trades: {name:'Oficios Técnicos', desc:'Trabajo práctico con herramientas y maquinaria; roles técnicos especializados.', studies:['Técnico en Electricidad','Técnico en Mecánica','Técnico en Refrigeración']}
+    };
+
+    // Heurística de conversión: etiquetas de opciones suman a diferentes carreras
+    const TAG_MAP = {
+      arts: ['arts','artsy'],
+      social: ['education','psychology','social'],
+      tech: ['it','engineering'],
+      business: ['business'],
+      health: ['medicine'],
+      logic: ['engineering','it'],
+      manual: ['trades','engineering'],
+      verbal: ['education','business','psychology'],
+      numeric: ['business','engineering','it'],
+      creative: ['arts','design'],
+      science: ['engineering','medicine'],
+      math: ['engineering','it','business'],
+      humanities: ['education','social'],
+      computing: ['it'],
+      team: ['education','business'],
+      independent: ['arts','it'],
+      leader: ['business','engineering'],
+      structured: ['engineering','trades'],
+      dynamic: ['arts','it'],
+      impact: ['medicine','education','social'],
+      stability: ['business','trades'],
+      flexibility: ['arts','it'],
+      challenge: ['engineering','it'],
+      creativity: ['arts','design']
+    };
+
+    // scoring object to aggregate
+    let scores = {};
+    let answers = [];
+    let currentIndex = 0;
+
+    function startTest(){
+      // reset
+      scores = {}; answers = []; currentIndex = 0;
+      document.getElementById('startScreen').style.display='none';
+      document.getElementById('resultScreen').style.display='none';
+      document.getElementById('testScreen').style.display='block';
+      renderQuestion();
+    }
+
+    function loadSample(){
+      // ejemplo prellenado para demo
+      startTest();
+      // simulate choices: pick middle options
+      answers = QUESTIONS.map((q,i)=> Math.floor(q.options.length/2));
+      // compute and show
+      computeScores();
+      showResults();
+    }
+
+    function renderQuestion(){
+      const qObj = QUESTIONS[currentIndex];
+      document.getElementById('questionIndexTag').textContent = `Pregunta ${currentIndex+1}/${QUESTIONS.length}`;
+      document.getElementById('sectionLabel').textContent = qObj.section;
+      const progress = Math.round((currentIndex/QUESTIONS.length)*100);
+      document.getElementById('progressBar').style.width = progress + '%';
+
+      const container = document.getElementById('questionContainer'); container.innerHTML='';
+      const qDiv = document.createElement('div'); qDiv.className='question';
+      const h = document.createElement('h3'); h.textContent = qObj.q; qDiv.appendChild(h);
+
+      const opts = document.createElement('div'); opts.className='options';
+      qObj.options.forEach((opt,i)=>{
+        const id = `opt_${currentIndex}_${i}`;
+        const label = document.createElement('label'); label.setAttribute('for', id);
+        const radio = document.createElement('input'); radio.type='radio'; radio.name='answer'; radio.id=id; radio.value=i; radio.style.marginRight='8px';
+        if(answers[currentIndex]===i) radio.checked=true;
+        label.appendChild(radio);
+        label.appendChild(document.createTextNode(opt.text));
+        opts.appendChild(label);
+      });
+
+      qDiv.appendChild(opts);
+      container.appendChild(qDiv);
+
+      // disable prev on first
+      document.querySelector('.btn.secondary').disabled = (currentIndex===0);
+      document.getElementById('nextBtn').textContent = currentIndex === QUESTIONS.length-1 ? 'Finalizar' : 'Siguiente';
+    }
+
+    function nextQuestion(){
+      const sel = document.querySelector('input[name="answer"]:checked');
+      if(!sel){ alert('Por favor selecciona una opción.'); return; }
+      answers[currentIndex] = Number(sel.value);
+      if(currentIndex < QUESTIONS.length-1){ currentIndex++; renderQuestion(); }
+      else{ computeScores(); showResults(); }
+    }
+
+    function prevQuestion(){
+      if(currentIndex>0){ currentIndex--; renderQuestion(); }
+    }
+
+    function computeScores(){
+      scores = {};
+      QUESTIONS.forEach((q,i)=>{
+        const choiceIndex = answers[i];
+        if(choiceIndex==null) return;
+        const tag = q.options[choiceIndex].t;
+        const mapped = TAG_MAP[tag] || [tag];
+        mapped.forEach(m => {
+          // map to careers keys heuristically
+          const careerKeys = mapTagToCareerKeys(m);
+          careerKeys.forEach(k=> scores[k] = (scores[k]||0) + 1);
+        });
+      });
+    }
+
+    function mapTagToCareerKeys(tag){
+      // simple mapping table
+      const map = {
+        engineering:['engineering'],
+        it:['it'],
+        medicine:['medicine'],
+        arts:['arts'],
+        design:['arts'],
+        education:['education'],
+        psychology:['psychology'],
+        business:['business'],
+        trades:['trades'],
+        social:['education','psychology']
+      };
+      if(map[tag]) return map[tag];
+      // fallback: if tag equals career key
+      if(Object.keys(CAREERS).includes(tag)) return [tag];
+      return [tag];
+    }
+
+    function showResults(){
+      document.getElementById('testScreen').style.display='none';
+      document.getElementById('resultScreen').style.display='block';
+
+      // Build ranked list
+      const ranked = Object.entries(scores).sort((a,b)=>b[1]-a[1]);
+      // ensure all careers appear with at least 0
+      Object.keys(CAREERS).forEach(k=>{ if(!scores[k]) ranked.push([k,0]); });
+
+      // pick top 3
+      const top = ranked.slice(0,3).map(([k,v])=> ({key:k,score:v}));
+
+      // render
+      const topDiv = document.getElementById('topCareers'); topDiv.innerHTML='';
+      top.forEach(t=>{
+        const c = CAREERS[t.key] || {name:t.key,desc:'',studies:[]};
+        const box = document.createElement('div'); box.className='career';
+        box.innerHTML = `<h3>${c.name}</h3><div class="small muted">Puntuación: ${t.score}</div><p style="margin-top:8px">${c.desc}</p><div class="small" style="margin-top:8px"><strong>Áreas de estudio sugeridas:</strong> ${c.studies.join(', ')}</div>`;
+        topDiv.appendChild(box);
+      });
+
+      // Justificación — simple extraction of which answers contributed
+      const just = document.getElementById('justification');
+      let jHTML = '<strong>Justificación:</strong><ul>';
+      QUESTIONS.forEach((q,i)=>{
+        const chosen = answers[i];
+        if(chosen==null) return;
+        const opt = q.options[chosen];
+        jHTML += `<li><strong>${q.section}:</strong> "${opt.text}" — contribuye a áreas relacionadas.</li>`;
+      });
+      jHTML += '</ul>';
+      just.innerHTML = jHTML;
+
+      // Recomendaciones académicas — combine studies from top areas without duplicates
+      const rec = document.getElementById('recommendations');
+      const studies = new Set();
+      top.forEach(t=>{ const careers = CAREERS[t.key]; if(careers) careers.studies.forEach(s=>studies.add(s)); });
+      rec.innerHTML = `<div class="card"><h3>Recomendaciones académicas</h3><p class="small muted">Explora estos caminos según tus áreas:</p><ul>${Array.from(studies).map(s=>`<li>${s}</li>`).join('')}</ul></div>`;
+
+      // Save summary to lastResult
+      window.lastResult = {top,answers,scores};
+    }
+
+    function downloadResult(){
+      if(!window.lastResult){ alert('No hay resultados para descargar.'); return; }
+      const data = JSON.stringify(window.lastResult, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='test_vocacional_result.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function resetTest(){
+      document.getElementById('resultScreen').style.display='none';
+      document.getElementById('startScreen').style.display='block';
+      scores = {}; answers = []; currentIndex = 0; window.lastResult = null;
+    }
+
+    // Auto-focus accessibility
+    document.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter' && document.getElementById('testScreen').style.display==='block'){ e.preventDefault(); nextQuestion(); }
+    });
+  </script>
+</body>
+</html>
